@@ -1,0 +1,124 @@
+= JavaScript bitmap
+:author: JavaScript Engineering Archive
+:date: Nov 2026
+:icons: font
+:source-highlighter: rouge
+:description: A Quick course
+
+== Overview
+
+*Where a bitmap (bit flags / bitset) is genuinely useful in JS*:
+
+* Representing a fixed set of boolean flags/permissions compactly (const flags = READ | WRITE)
+* Large boolean arrays where memory matters (e.g., visited-node sets in pathfinding over huge grids, Bloom filters)
+* Interop with binary formats/protocols where bit-packing is part of the spec
+
+*Where it's over-engineering*:
+
+*You have fewer than ~20-30 boolean values and no real memory/perf constraint — a plain object or Set is more readable and just as fast in practice
+* You're using it "because it's more efficient" without having measured that object/array overhead is actually a problem
+* The bit manipulation (`|``, &, `~``, shifts) makes the code harder for teammates to read, and nothing downstream needs the compactness
+
+*Rule of thumb*: if you can't point to an actual memory or performance number that a bitmap improves, or a binary format you must match, you're probably adding bitwise complexity for no real gain — that's the over-engineering smell. Set<string> or a plain flags object usually wins on readability without a real cost.
+
+[source,js]
+----
+// SETUP — define flags as powers of 2
+const Flags = {
+  READ:    1 << 0, // 0001
+  WRITE:   1 << 1, // 0010
+  EXECUTE: 1 << 2, // 0100
+  DELETE:  1 << 3, // 1000
+};
+
+// USAGE
+let perms = 0;
+perms |= Flags.READ | Flags.WRITE;      // set READ and WRITE
+perms |= Flags.EXECUTE;                 // add EXECUTE
+
+console.log(!!(perms & Flags.WRITE));   // true  — has WRITE?
+console.log(!!(perms & Flags.DELETE));  // false — has DELETE?
+
+perms &= ~Flags.WRITE;                  // remove WRITE
+console.log(!!(perms & Flags.WRITE));   // false
+
+// TEARDOWN — clear everything
+perms = 0;
+----
+
+Key ops:
+
+* `|` set a flag
+* `&` check a flag
+* `&= ~` clear a flag
+* `^` toggle a flag
+
+For large bit arrays (thousands+ of bits, e.g. visited-node tracking), skip manual bit math and use `Uint8Array`/`Uint32Array`` directly, or a typed-array-backed `BitSet` class — indexing via `arr[i >> 5] |= 1 << (i & 31)``.
+
+If your use case is under ~20 boolean flags with no perf constraint, a plain object `({ read: true, write: true })`` or a Set of strings is usually more readable with no real cost — worth double-checking that's not a better fit before committing to bitwise code.
+
+Ops sample usages:
+
+`|=` is a compound assignment: `perms |= Flags.WRITE` means `perms = perms | Flags.WRITE` — "OR this flag into perms and store the result back." Same pattern as `+=` or `-=`, just with a bitwise OR instead of addition.
+
+Here's each op in isolation:
+
+[source,js]
+----
+const Flags = {
+  READ:    1 << 0, // 0001
+  WRITE:   1 << 1, // 0010
+  EXECUTE: 1 << 2, // 0100
+  DELETE:  1 << 3, // 1000
+};
+
+let perms = 0; // 0000
+
+// 1. SET a flag — OR it in
+perms |= Flags.READ;
+// perms:  0000
+// READ:   0001
+// result: 0001  → perms is now 1
+
+// 2. SET another flag — OR doesn't disturb existing bits
+perms |= Flags.WRITE;
+// perms:  0001
+// WRITE:  0010
+// result: 0011  → perms is now 3 (READ + WRITE)
+
+// 3. CHECK a flag — AND with the flag, then test if non-zero
+console.log(!!(perms & Flags.WRITE));
+// perms:  0011
+// WRITE:  0010
+// AND:    0010  → non-zero → true
+
+console.log(!!(perms & Flags.DELETE));
+// perms:   0011
+// DELETE:  1000
+// AND:     0000  → zero → false
+
+// 4. CLEAR a flag — AND with the inverse (~) of the flag
+perms &= ~Flags.WRITE;
+// ~WRITE flips all bits of 0010 → ...11111101
+// perms:     0011
+// ~WRITE:    1101 (relevant bits)
+// AND:       0001  → perms is now 1 (WRITE removed, READ stays)
+
+// 5. TOGGLE a flag — XOR flips it on/off
+perms ^= Flags.EXECUTE;
+// perms:    0001
+// EXECUTE:  0100
+// XOR:      0101  → perms is now 5 (EXECUTE added)
+
+perms ^= Flags.EXECUTE; // XOR again flips it back off
+// perms:    0101
+// EXECUTE:  0100
+// XOR:      0001  → perms is back to 1
+----
+
+*Quick mental model*:
+
+* `|` → "make sure this bit is on" (doesn't touch other bits)
+* `&` → "look at only this bit" (used for checking, combined with !!)
+* `&= ~` → "make sure this bit is off"
+* `^` → "flip this bit, whatever it currently is"
