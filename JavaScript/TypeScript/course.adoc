@@ -1,5 +1,4 @@
 = TypeScript
-
 :author: JavaScript Engineering Archive
 :date: Nov 2026
 :toc: left
@@ -8,7 +7,14 @@
 :source-highlighter: rouge
 :description: A Quick course
 
-=== 1. Basics
+== 1. Basics
+
+TypeScript extends JavaScript by adding static types. Beyond standard primitives (`string`, `number`, `boolean`), key special types include:
+
+- `any`: Opts out of type checking entirely. Avoid this; it defeats the purpose of TypeScript.
+- `unknown`: The type-safe counterpart to `any`. You cannot perform operations on an `unknown` value without first narrowing its type through checks (typeof, instanceof, etc.).
+- `never`: Represents a state that should never happen. Commonly used for exhaustive checking in `switch` statements or functions that always throw an error.
+- `void`: Represents the absence of a return value (typically used for functions).
 
 [source,ts]
 ----
@@ -19,7 +25,7 @@ let x: unknown; // safer than any
 ----
 Prefer `unknown` over `any`.  Narrow it before use.
 
-=== 2. Interfaces -vs- Types
+== 2. Interfaces -vs- Types
 
 [source,ts]
 ----
@@ -35,7 +41,7 @@ Types:: handle unions, intersections, and mapped types.
 
 Use whichever your team prefers and stay consistent.
 
-=== 3. Unions and narrowing
+== 3. Unions and narrowing
 
 [source,ts]
 ----
@@ -46,7 +52,7 @@ function print(v: string | number) {
 ----
 Other narrowing tools: `in`, `instanceof``, and custom type guards (`v` is User).
 
-=== 4. Discriminated unions
+== 4. Discriminated unions
 
 [source,ts]
 ----
@@ -59,19 +65,35 @@ function handle(r: Result) {
 }
 ----
 
-=== 5. Generics
+== 5. Generics
+Generics allow you to create reusable components that work with a variety of types rather than a single one, preserving type information.
 
 [source,ts]
 ----
-function first<T>(arr: T[]): T | undefined {
-  return arr[0];
+// A generic function that wraps a value in an object
+function wrapInArray<T>(value: T): T[] {
+  return [value];
 }
-function pick<T, K extends keyof T>(obj: T, key: K): T[K] {
+
+const stringArray = wrapInArray("hello"); // inferred as string[]
+const numberArray = wrapInArray(42);      // inferred as number[]
+----
+
+Constrain generics using extends:
+
+[source,ts]
+----
+function getProperty<T, K extends keyof T>(obj: T, key: K) {
   return obj[key];
 }
 ----
 
-=== 6. Utility types
+*Key Operators*: `keyof` and `typeof`
+keyof: Takes an object type and produces a string or numeric literal union of its keys.
+
+typeof: Used in a type context to capture the type of a JavaScript variable or object.
+
+== 6. Utility types
 - `Partial<T>`: all props optional
 - `Required<T>`: all props required
 - `Pick<T, K> / Omit<T, K>`: select or drop props
@@ -79,16 +101,94 @@ function pick<T, K extends keyof T>(obj: T, key: K): T[K] {
 - `Record<K, V>`: object map
 - `ReturnType<typeof fn>`: infer a function’s return type
 
-=== 7. Enums, as const, satisfies
+== 7. Enums
 
 [source,ts]
+----
+enum Status {
+  Pending,   // 0
+  Active,    // 1
+  Archived,  // 2
+}
+
+const label: Record<Status, string> = {
+  [Status.Pending]:  "Waiting",
+  [Status.Active]:   "In use",
+  [Status.Archived]: "Done",
+};
+
+label[Status.Active]; // "In use"
+----
+
+An enum models exactly one state out of a fixed set. A task can't be Pending and Active at once.
+
+There is a *string literal union* alternative to *enum* construct.  It is very popular.  It would be good to know for interview purposes.
+
+[source, ts]
 ----
 const ROLES = ["admin", "user"] as const;
 type Role = typeof ROLES[number]; // "admin" | "user"
 ----
-Many teams prefer string-literal unions over `enum`.
 
-=== 8. Express example
+=== 7.1 Bitmap
+JavaScript bitmap (bit flags): many values at once
+
+[source,js]
+----
+const Perm = {
+  Read:    1 << 0, // 0b001
+  Write:   1 << 1, // 0b010
+  Execute: 1 << 2, // 0b100
+};
+
+let user = Perm.Read | Perm.Write;      // combine  -> 0b011
+
+const has    = (m, p) => (m & p) === p; // test
+const grant  = (m, p) => m | p;         // add
+const revoke = (m, p) => m & ~p;        // remove
+const toggle = (m, p) => m ^ p;         // flip
+
+has(user, Perm.Write);                  // true
+user = grant(user, Perm.Execute);       // 0b111
+user = revoke(user, Perm.Write);        // 0b101
+has(user, Perm.Write);                  // false
+----
+
+A bitmap packs several independent *on/off flags into one integer*. A user can hold any combination of Read, Write, and Execute.
+
+*When to use which*
+
+[cols="1,1,1"]
+|===
+| | Enum | Bitmap
+| Models | One of N states | Any subset of N flags
+| Stored as | One small number | One integer, one bit per flag
+| Combine values? | No | Yes, with \|
+| Best for | Status type, mode | Permissions, feature toggles, options
+|===
+
+=== 7.2 Enum & Bitmap
+
+*Bonus: they work together*. TypeScript enums can hold bit flags, giving you type safety plus combinability:
+
+[source,ts]
+----
+enum Perm {
+  None    = 0,
+  Read    = 1 << 0,
+  Write   = 1 << 1,
+  Execute = 1 << 2,
+  All     = Read | Write | Execute,
+}
+
+let p: Perm = Perm.Read | Perm.Write;
+if (p & Perm.Write) console.log("can write");
+----
+
+
+icon:warning[role=yellow] *One caution*: JavaScript bitwise operators work on 32-bit integers, so a bitmap is limited to 32 flags. Beyond that, use BigInt or a Set.
+
+== 8. Express example
 
 [source,ts]
 ----
@@ -98,11 +198,11 @@ app.get("/users/:id", (req: Request<{ id: string }>, res: Response<User>) => {
 });
 ----
 
-==== 9. `tsconfig` essentials
+== 9. `tsconfig` essentials
 `"strict"`: true turns on `strictNullChecks`, `noImplicitAny`, and more.
 Know `target`, `module`, `outDir`, and `esModuleInterop`.
 
-=== Likely interview questions
+== Likely interview questions
 [horizontal]
 What is structural typing?:: Compatibility depends on shape, not declared name.
 `*readonly*` vs `*const*`?:: `const` prevents reassigning a variable. `readonly` prevents mutating a property.
