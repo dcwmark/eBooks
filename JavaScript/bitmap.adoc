@@ -15,7 +15,7 @@
 
 *Where it's over-engineering*:
 
-*You have fewer than ~20-30 boolean values and no real memory/perf constraint — a plain object or Set is more readable and just as fast in practice
+* You have fewer than ~20-30 boolean values and no real memory/perf constraint — a plain object or Set is more readable and just as fast in practice
 * You're using it "because it's more efficient" without having measured that object/array overhead is actually a problem
 * The bit manipulation (`|``, &, `~``, shifts) makes the code harder for teammates to read, and nothing downstream needs the compactness
 
